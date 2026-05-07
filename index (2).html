@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="theme-color" content="#7F77DD">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Cititor Cărți">
+  <title>Cititor Cărți – Romanian Audiobook Reader</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      --purple: #7F77DD;
+      --purple-dark: #534AB7;
+      --bg: #ffffff;
+      --bg2: #f7f7f5;
+      --bg3: #f0efe8;
+      --text: #1a1a1a;
+      --text2: #555550;
+      --text3: #999990;
+      --border: rgba(0,0,0,0.12);
+      --border2: rgba(0,0,0,0.22);
+      --radius: 10px;
+      --radius-lg: 14px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1c1c1e;
+        --bg2: #2c2c2e;
+        --bg3: #3a3a3c;
+        --text: #f0f0ee;
+        --text2: #aaaaaa;
+        --text3: #666660;
+        --border: rgba(255,255,255,0.12);
+        --border2: rgba(255,255,255,0.22);
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    #app { display: flex; flex-direction: column; height: 100dvh; max-width: 800px; margin: 0 auto; }
+
+    /* TOP BAR */
+    #topbar {
+      display: flex; align-items: center; gap: 10px;
+      padding: 12px 16px; border-bottom: 0.5px solid var(--border);
+      background: var(--bg2); flex-shrink: 0;
+    }
+    #doc-name { flex: 1; font-size: 14px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .icon-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 36px; height: 36px; border: 0.5px solid var(--border2);
+      border-radius: var(--radius); background: transparent; cursor: pointer;
+      color: var(--text2); font-size: 18px; flex-shrink: 0;
+    }
+    .icon-btn:active { background: var(--bg3); }
+    .font-label { font-size: 12px; color: var(--text3); }
+    #font-slider { width: 80px; accent-color: var(--purple); }
+
+    /* CONTENT */
+    #content-area { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 24px 20px; }
+
+    /* DROP ZONE */
+    #drop-zone {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 16px; min-height: 360px; border: 2px dashed var(--border2);
+      border-radius: var(--radius-lg); padding: 32px; text-align: center; cursor: pointer;
+    }
+    #drop-zone svg { width: 52px; height: 52px; color: var(--text3); }
+    #drop-zone h2 { font-size: 18px; font-weight: 600; color: var(--text); }
+    #drop-zone p { font-size: 14px; color: var(--text2); max-width: 280px; line-height: 1.6; }
+    #open-btn-main {
+      padding: 12px 28px; border-radius: var(--radius); background: var(--purple);
+      color: #fff; border: none; cursor: pointer; font-size: 15px; font-weight: 600;
+    }
+    #open-btn-main:active { background: var(--purple-dark); }
+    .fmt-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .fmt { padding: 4px 12px; border-radius: 99px; background: var(--bg3); font-size: 12px; font-weight: 500; color: var(--text2); border: 0.5px solid var(--border); }
+
+    /* BOOK TEXT */
+    #book-text { display: none; font-size: 17px; line-height: 1.9; color: var(--text2); }
+    .word { cursor: pointer; border-radius: 3px; padding: 1px 1px; transition: background 0.1s; }
+    .word.speaking { background: var(--purple); color: #fff; border-radius: 3px; }
+
+    /* LOADING */
+    #loading { display: none; flex-direction: column; align-items: center; justify-content: center; gap: 16px; min-height: 300px; }
+    .spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--purple); border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading-msg { font-size: 14px; color: var(--text2); }
+
+    /* PLAYER */
+    #player {
+      display: none; flex-direction: column; gap: 12px;
+      padding: 14px 20px; border-top: 0.5px solid var(--border);
+      background: var(--bg2); flex-shrink: 0;
+    }
+    #player.visible { display: flex; }
+    #progress-track {
+      width: 100%; height: 5px; background: var(--bg3); border-radius: 99px;
+      cursor: pointer; position: relative;
+    }
+    #progress-fill { height: 100%; background: var(--purple); border-radius: 99px; width: 0%; pointer-events: none; transition: width 0.15s; }
+    #controls-row { display: flex; align-items: center; gap: 10px; }
+    #play-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 48px; height: 48px; border-radius: 50%; background: var(--purple);
+      color: #fff; border: none; cursor: pointer; flex-shrink: 0;
+    }
+    #play-btn:active { background: var(--purple-dark); }
+    #play-btn svg, .ctrl-btn svg { width: 22px; height: 22px; }
+    .ctrl-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 38px; height: 38px; border: 0.5px solid var(--border2);
+      border-radius: var(--radius); background: transparent; cursor: pointer;
+      color: var(--text2); flex-shrink: 0;
+    }
+    .ctrl-btn:active { background: var(--bg3); }
+    #speed-btn {
+      padding: 6px 12px; border: 0.5px solid var(--border2); border-radius: var(--radius);
+      background: transparent; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text2);
+    }
+    #speed-btn:active { background: var(--bg3); }
+    #word-count { flex: 1; font-size: 12px; color: var(--text3); text-align: right; }
+    #voice-info { font-size: 11px; color: var(--text3); text-align: center; }
+
+    /* SETTINGS PANEL */
+    #settings-panel {
+      display: none; padding: 14px 20px; border-top: 0.5px solid var(--border);
+      background: var(--bg2); flex-shrink: 0; gap: 12px; flex-direction: column;
+    }
+    #settings-panel.visible { display: flex; }
+    .setting-row { display: flex; align-items: center; gap: 10px; }
+    .setting-row label { font-size: 13px; color: var(--text2); min-width: 100px; }
+    .setting-row select, .setting-row input[type=range] { flex: 1; accent-color: var(--purple); }
+    select { padding: 6px 8px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: var(--bg); color: var(--text); font-size: 13px; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <div id="topbar">
+    <button class="icon-btn" id="open-file-tb" aria-label="Deschide fișier">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+    </button>
+    <span id="doc-name">Niciun fișier deschis</span>
+    <span class="font-label" aria-hidden="true" style="font-size:13px">A</span>
+    <input type="range" id="font-slider" min="13" max="26" value="17" step="1" aria-label="Mărime font">
+    <span class="font-label" aria-hidden="true" style="font-size:18px">A</span>
+    <button class="icon-btn" id="settings-toggle" aria-label="Setări">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
+
+  <div id="voice-banner" style="display:none;align-items:flex-start;gap:10px;padding:12px 16px;background:#fef3c7;border-bottom:1px solid #f59e0b;font-size:13px;line-height:1.6;color:#78350f;flex-shrink:0">
+    <span id="banner-msg" style="flex:1"></span>
+    <button id="banner-close" style="background:none;border:none;cursor:pointer;font-size:20px;color:#78350f;flex-shrink:0;padding:0;line-height:1">×</button>
+  </div>
+
+  <div id="content-area">
+    <div id="drop-zone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><line x1="12" y1="9" x2="12" y2="15"/><polyline points="9 12 12 9 15 12"/></svg>
+      <h2>Adaugă o carte</h2>
+      <p>Selectează un fișier PDF sau TXT și aplicația îl va citi cu voce tare în română.</p>
+      <button id="open-btn-main">Alege fișier</button>
+      <div class="fmt-row">
+        <span class="fmt">PDF</span>
+        <span class="fmt">TXT</span>
+      </div>
+    </div>
+
+    <div id="loading">
+      <div class="spinner"></div>
+      <div id="loading-msg">Se procesează…</div>
+    </div>
+
+    <div id="book-text"></div>
+  </div>
+
+  <div id="settings-panel">
+    <div class="setting-row">
+      <label for="voice-select">Voce</label>
+      <select id="voice-select"></select>
+    </div>
+    <div class="setting-row">
+      <label for="speed-range">Viteză</label>
+      <input type="range" id="speed-range" min="0.5" max="2" step="0.25" value="1">
+      <span id="speed-display" style="font-size:13px;color:var(--text2);min-width:32px">1×</span>
+    </div>
+    <div id="voice-info">Vocea selectată va fi folosită la citire.</div>
+  </div>
+
+  <div id="player">
+    <div id="progress-track"><div id="progress-fill"></div></div>
+    <div id="controls-row">
+      <button class="ctrl-btn" id="restart-btn" aria-label="De la început">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+      </button>
+      <button class="ctrl-btn" id="back-btn" aria-label="Înapoi">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
+      </button>
+      <button id="play-btn" aria-label="Play/Pauză">
+        <svg id="play-icon" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      </button>
+      <button class="ctrl-btn" id="fwd-btn" aria-label="Înainte">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
+      </button>
+      <button id="speed-btn">1×</button>
+      <span id="word-count">0 / 0 cuv.</span>
+    </div>
+  </div>
+
+</div>
+
+<input type="file" id="file-input" accept=".pdf,.txt" style="display:none">
+
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  const fileInput = document.getElementById('file-input');
+  const dropZone = document.getElementById('drop-zone');
+  const loading = document.getElementById('loading');
+  const loadingMsg = document.getElementById('loading-msg');
+  const bookText = document.getElementById('book-text');
+  const player = document.getElementById('player');
+  const playBtn = document.getElementById('play-btn');
+  const playIcon = document.getElementById('play-icon');
+  const progressFill = document.getElementById('progress-fill');
+  const wordCount = document.getElementById('word-count');
+  const docName = document.getElementById('doc-name');
+  const speedBtn = document.getElementById('speed-btn');
+  const fontSlider = document.getElementById('font-slider');
+  const voiceSelect = document.getElementById('voice-select');
+  const speedRange = document.getElementById('speed-range');
+  const speedDisplay = document.getElementById('speed-display');
+  const settingsPanel = document.getElementById('settings-panel');
+  const voiceInfo = document.getElementById('voice-info');
+  const progressTrack = document.getElementById('progress-track');
+
+  let words = [];
+  let wordIndex = 0;
+  let speaking = false;
+  let paused = false;
+  let currentRate = 1;
+  let allVoices = [];
+  let selectedVoice = null;
+  const speeds = [0.75, 1, 1.25, 1.5, 2];
+  let speedIdx = 1;
+
+  // VOICE BANNER
+  const banner = document.getElementById('voice-banner');
+  const bannerMsg = document.getElementById('banner-msg');
+  const bannerClose = document.getElementById('banner-close');
+  bannerClose.onclick = () => { banner.style.display = 'none'; };
+
+  function getOS() {
+    const ua = navigator.userAgent;
+    if (/android/i.test(ua)) return 'android';
+    if (/iphone|ipad/i.test(ua)) return 'ios';
+    if (/windows/i.test(ua)) return 'windows';
+    if (/mac/i.test(ua)) return 'mac';
+    return 'other';
+  }
+
+  function showNoBanner() { banner.style.display = 'none'; }
+
+  function showInstallBanner() {
+    const os = getOS();
+    let msg = '';
+    if (os === 'android') {
+      msg = '⚠️ Voce română negăsită. Pe Android: <b>Setări → Gestionare generală → Limbă → Text-to-speech → Google TTS</b> → apasă ⚙ → Descarcă limbi → <b>Română</b>. Apoi repornește browserul.';
+    } else if (os === 'ios') {
+      msg = '⚠️ Voce română negăsită. Pe iPhone: <b>Setări → Accesibilitate → Conținut vorbit → Voci</b> → alege <b>Română</b> și descarcă o voce. Apoi repornește Safari.';
+    } else if (os === 'windows') {
+      msg = '⚠️ Voce română negăsită. Pe Windows: <b>Setări → Oră și limbă → Vorbire → Adaugă voci</b> → caută <b>Română</b> și instalează. Apoi repornește browserul.';
+    } else {
+      msg = '⚠️ Voce română negăsită pe acest dispozitiv. Instalează o voce TTS română din setările sistemului, apoi repornește browserul.';
+    }
+    bannerMsg.innerHTML = msg;
+    banner.style.display = 'flex';
+  }
+
+  // VOICES
+  function loadVoices() {
+    allVoices = speechSynthesis.getVoices();
+    if (!allVoices.length) return;
+
+    voiceSelect.innerHTML = '';
+    const ro = allVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith('ro'));
+    const others = allVoices.filter(v => !v.lang || !v.lang.toLowerCase().startsWith('ro'));
+
+    const addGroup = (label, voices) => {
+      if (!voices.length) return;
+      const grp = document.createElement('optgroup');
+      grp.label = label;
+      voices.forEach(v => {
+        const opt = document.createElement('option');
+        opt.value = v.name;
+        opt.textContent = v.name + ' (' + v.lang + ')';
+        grp.appendChild(opt);
+      });
+      voiceSelect.appendChild(grp);
+    };
+    addGroup('🇷🇴 Română', ro);
+    addGroup('Alte limbi', others);
+
+    if (ro.length) {
+      selectedVoice = ro[0];
+      voiceSelect.value = ro[0].name;
+      voiceInfo.textContent = '✅ Voce română: ' + ro[0].name;
+      showNoBanner();
+    } else {
+      selectedVoice = null;
+      voiceInfo.textContent = '⚠️ Nicio voce română instalată.';
+      showInstallBanner();
+    }
+  }
+
+  speechSynthesis.onvoiceschanged = loadVoices;
+  setTimeout(loadVoices, 300);
+
+  voiceSelect.onchange = () => {
+    selectedVoice = allVoices.find(v => v.name === voiceSelect.value) || null;
+  };
+
+  speedRange.oninput = () => {
+    currentRate = parseFloat(speedRange.value);
+    speedDisplay.textContent = currentRate + '×';
+    if (speaking) { pauseAndResume(); }
+  };
+
+  fontSlider.oninput = () => { bookText.style.fontSize = fontSlider.value + 'px'; };
+
+  document.getElementById('settings-toggle').onclick = () => { settingsPanel.classList.toggle('visible'); };
+
+  // FILE OPEN
+  document.getElementById('open-btn-main').onclick = () => fileInput.click();
+  document.getElementById('open-file-tb').onclick = () => fileInput.click();
+  fileInput.onchange = e => { const f = e.target.files[0]; if (f) openFile(f); fileInput.value=''; };
+
+  // DRAG AND DROP
+  document.getElementById('content-area').addEventListener('dragover', e => { e.preventDefault(); });
+  document.getElementById('content-area').addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
+
+  function openFile(file) {
+    if (file.name.toLowerCase().endsWith('.pdf')) readPdf(file);
+    else readTxt(file);
+  }
+
+  function showLoading(msg) {
+    dropZone.style.display = 'none';
+    bookText.style.display = 'none';
+    loading.style.display = 'flex';
+    loadingMsg.textContent = msg;
+  }
+  function hideLoading() { loading.style.display = 'none'; }
+
+  async function readPdf(file) {
+    stopSpeech();
+    showLoading('Se procesează PDF-ul…');
+    docName.textContent = file.name;
+    const buf = await file.arrayBuffer();
+    try {
+      const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+      let fullText = '';
+      for (let i = 1; i <= pdf.numPages; i++) {
+        loadingMsg.textContent = `Pagina ${i} din ${pdf.numPages}…`;
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        fullText += content.items.map(it => it.str).join(' ') + '\n\n';
+      }
+      hideLoading();
+      renderText(fullText, file.name);
+    } catch (err) {
+      hideLoading();
+      dropZone.style.display = 'flex';
+      alert('Nu am putut citi acest PDF. Încearcă un alt fișier.');
+    }
+  }
+
+  function readTxt(file) {
+    stopSpeech();
+    showLoading('Se încarcă fișierul…');
+    docName.textContent = file.name;
+    const r = new FileReader();
+    r.onload = e => { hideLoading(); renderText(e.target.result, file.name); };
+    r.onerror = () => { hideLoading(); dropZone.style.display='flex'; alert('Eroare la citirea fișierului.'); };
+    r.readAsText(file, 'UTF-8');
+  }
+
+  function renderText(text, name) {
+    docName.textContent = name;
+    const raw = text.replace(/\s+/g, ' ').trim();
+    words = raw.split(' ').filter(w => w.length > 0);
+    wordIndex = 0;
+    bookText.innerHTML = words.map((w, i) =>
+      `<span class="word" data-i="${i}">${esc(w)} </span>`
+    ).join('');
+    bookText.querySelectorAll('.word').forEach(span => {
+      span.onclick = () => { stopSpeech(); wordIndex = parseInt(span.dataset.i); startSpeech(); };
+    });
+    bookText.style.fontSize = fontSlider.value + 'px';
+    bookText.style.display = 'block';
+    player.classList.add('visible');
+    updateProgress();
+  }
+
+  function esc(t) { return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  // SPEECH
+  function startSpeech() {
+    if (!words.length) return;
+    speaking = true; paused = false;
+    setPlayIcon(false);
+    speakChunk(wordIndex);
+  }
+
+  function speakChunk(idx) {
+    if (idx >= words.length) { stopSpeech(); return; }
+    const chunk = words.slice(idx, idx + 50).join(' ');
+    const utt = new SpeechSynthesisUtterance(chunk);
+    utt.lang = 'ro-RO';
+    utt.rate = currentRate;
+    if (selectedVoice) utt.voice = selectedVoice;
+    utt.onboundary = e => {
+      if (e.name !== 'word') return;
+      const offset = chunk.slice(0, e.charIndex).split(' ').filter(Boolean).length;
+      const gi = idx + offset;
+      highlightWord(gi);
+      wordIndex = gi;
+      updateProgress();
+    };
+    utt.onend = () => { if (!speaking || paused) return; wordIndex = idx + 50; speakChunk(wordIndex); };
+    utt.onerror = () => { if (!speaking) return; wordIndex = idx + 50; speakChunk(wordIndex); };
+    speechSynthesis.speak(utt);
+  }
+
+  function highlightWord(idx) {
+    document.querySelectorAll('.word.speaking').forEach(el => el.classList.remove('speaking'));
+    const el = bookText.querySelector(`[data-i="${idx}"]`);
+    if (el) { el.classList.add('speaking'); el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+  }
+
+  function stopSpeech() {
+    speaking = false; paused = false;
+    speechSynthesis.cancel();
+    setPlayIcon(true);
+    document.querySelectorAll('.word.speaking').forEach(el => el.classList.remove('speaking'));
+  }
+
+  function pauseAndResume() {
+    const idx = wordIndex;
+    speechSynthesis.cancel();
+    if (speaking) setTimeout(() => speakChunk(idx), 100);
+  }
+
+  function setPlayIcon(showPlay) {
+    playIcon.innerHTML = showPlay
+      ? '<polygon points="5 3 19 12 5 21 5 3"/>'
+      : '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+  }
+
+  function updateProgress() {
+    if (!words.length) { progressFill.style.width='0%'; wordCount.textContent='0 / 0 cuv.'; return; }
+    const pct = Math.round((wordIndex / words.length) * 100);
+    progressFill.style.width = pct + '%';
+    wordCount.textContent = wordIndex + ' / ' + words.length + ' cuv.';
+  }
+
+  // CONTROLS
+  playBtn.onclick = () => { if (!words.length) return; speaking ? stopSpeech() : startSpeech(); };
+  document.getElementById('restart-btn').onclick = () => { stopSpeech(); wordIndex=0; updateProgress(); startSpeech(); };
+  document.getElementById('back-btn').onclick = () => { const p=speaking; stopSpeech(); wordIndex=Math.max(0,wordIndex-100); updateProgress(); if(p) startSpeech(); };
+  document.getElementById('fwd-btn').onclick = () => { const p=speaking; stopSpeech(); wordIndex=Math.min(words.length-1,wordIndex+100); updateProgress(); if(p) startSpeech(); };
+
+  speedBtn.onclick = () => {
+    speedIdx = (speedIdx + 1) % speeds.length;
+    currentRate = speeds[speedIdx];
+    speedBtn.textContent = currentRate + '×';
+    speedRange.value = currentRate;
+    speedDisplay.textContent = currentRate + '×';
+    if (speaking) pauseAndResume();
+  };
+
+  progressTrack.onclick = function(e) {
+    if (!words.length) return;
+    const pct = (e.clientX - this.getBoundingClientRect().left) / this.offsetWidth;
+    const p = speaking; stopSpeech();
+    wordIndex = Math.floor(pct * words.length);
+    updateProgress(); highlightWord(wordIndex);
+    if (p) startSpeech();
+  };
+</script>
+</body>
+</html>
